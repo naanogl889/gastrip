@@ -1,135 +1,83 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AiInsight, HelperType, TripData } from './types';
-import { getFuelInsights, getSmartHelper } from './services/geminiService';
+import React, { useEffect, useMemo, useState } from "react";
+import { AiInsight, HelperType, TripData } from "./types";
+import { getFuelInsights, getSmartHelper } from "./services/geminiService";
 
-const initialData: TripData = { distance: 0, consumption: 0, price: 0 };
-const money = (value: number) => value.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const empty: TripData = { distance: 0, consumption: 0, price: 0 };
+const euro = (n: number) => n.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const App: React.FC = () => {
-  const [data, setData] = useState<TripData>(() => {
-    try { return { ...initialData, ...JSON.parse(localStorage.getItem('gastrip_data_v4') || '{}') }; }
-    catch { return initialData; }
-  });
-  const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  const [data, setData] = useState<TripData>(() => { try { return { ...empty, ...JSON.parse(localStorage.getItem("gastrip_data_v4") || "{}") }; } catch { return empty; } });
+  const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
   const [helper, setHelper] = useState<HelperType | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [insights, setInsights] = useState<AiInsight[]>([]);
   const [insightBusy, setInsightBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [people, setPeople] = useState(2);
-  const [route, setRoute] = useState({ origin: '', destination: '', type: 'one-way' });
-  const [vehicle, setVehicle] = useState({ carModel: '', routeType: 'mixto' });
-  const [fuel, setFuel] = useState({ city: '', fuelType: 'gasolina' });
+  const [route, setRoute] = useState({ origin: "", destination: "", type: "one-way" });
+  const [vehicle, setVehicle] = useState({ carModel: "", routeType: "mixto" });
+  const [fuel, setFuel] = useState({ city: "", fuelType: "gasolina" });
 
-  useEffect(() => {
-    localStorage.setItem('gastrip_data_v4', JSON.stringify(data));
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
-    document.documentElement.classList.toggle('dark', dark);
-  }, [data, dark]);
-
-  const result = useMemo(() => {
-    const liters = data.distance * data.consumption / 100;
-    const cost = liters * data.price;
-    return { liters, cost, perKm: data.distance ? cost / data.distance : 0 };
-  }, [data]);
-
+  useEffect(() => { localStorage.setItem("gastrip_data_v4", JSON.stringify(data)); localStorage.setItem("theme", dark ? "dark" : "light"); document.documentElement.classList.toggle("dark", dark); }, [data, dark]);
+  const result = useMemo(() => { const liters = data.distance * data.consumption / 100; const cost = liters * data.price; return { liters, cost, perKm: data.distance ? cost / data.distance : 0 }; }, [data]);
+  const fields = [
+    { key: "distance" as const, label: "Distancia", unit: "km", symbol: "↗", action: "Calcular ruta", type: "distance" as HelperType, hint: "Calcula los kilómetros entre dos lugares." },
+    { key: "consumption" as const, label: "Consumo", unit: "L / 100 km", symbol: "ϟ", action: "Estimar consumo", type: "consumption" as HelperType, hint: "Una aproximación según el coche y el recorrido." },
+    { key: "price" as const, label: "Precio del combustible", unit: "€ / L", symbol: "€", action: "Buscar precio", type: "price" as HelperType, hint: "Media publicada para tu localidad." },
+  ];
   const runHelper = async () => {
-    setBusy(true); setError('');
+    setBusy(true); setError("");
     try {
       let value: number | null = null;
-      if (helper === 'distance') {
-        value = await getSmartHelper('distance', route);
-        if (value !== null && route.type === 'round-trip') value *= 2;
-        if (value !== null) setData(current => ({ ...current, distance: Math.round(value! * 10) / 10 }));
-      } else if (helper === 'consumption') {
-        value = await getSmartHelper('consumption', vehicle);
-        if (value !== null) setData(current => ({ ...current, consumption: value! }));
-      } else if (helper === 'price') {
-        value = await getSmartHelper('price', fuel);
-        if (value !== null) setData(current => ({ ...current, price: value! }));
-      }
-      if (value === null) setError('No pudimos obtener el dato. Comprueba los campos e inténtalo otra vez.');
-      else setHelper(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo completar la consulta. Inténtalo de nuevo.');
-    } finally { setBusy(false); }
+      if (helper === "distance") { value = await getSmartHelper("distance", route); if (value !== null && route.type === "round-trip") value *= 2; if (value !== null) setData(d => ({ ...d, distance: Math.round(value! * 10) / 10 })); }
+      if (helper === "consumption") { value = await getSmartHelper("consumption", vehicle); if (value !== null) setData(d => ({ ...d, consumption: value! })); }
+      if (helper === "price") { value = await getSmartHelper("price", fuel); if (value !== null) setData(d => ({ ...d, price: value! })); }
+      if (value === null) setError("No encontramos el dato. Comprueba los campos e inténtalo otra vez."); else setHelper(null);
+    } catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar la consulta."); } finally { setBusy(false); }
   };
-
-  const getInsights = async () => {
-    setInsightBusy(true);
-    try { setInsights(await getFuelInsights(data)); }
-    finally { setInsightBusy(false); }
-  };
-
-  const share = async () => {
-    const each = result.cost / people;
-    const text = ['🚗 Resumen de viaje · GasTrip', '', 'Trayecto: ' + data.distance + ' km', 'Consumo: ' + data.consumption + ' L/100 km', 'Coste total: ' + money(result.cost) + ' €', 'Por persona (' + people + '): ' + money(each) + ' €'].join('\n');
-    try {
-      if (navigator.share) await navigator.share({ title: 'Viaje con GasTrip', text });
-      else { await navigator.clipboard.writeText(text); alert('Resumen copiado. Ya puedes pegarlo donde quieras.'); }
-    } catch (e) { if ((e as Error).name !== 'AbortError') alert('No se pudo compartir el resumen.'); }
+  const sendWhatsApp = () => {
+    const message = ["🚗 Plan de viaje · GasTrip", "", "Distancia: " + data.distance + " km", "Consumo: " + data.consumption + " L/100 km", "Precio: " + euro(data.price) + " €/L", "Total estimado: " + euro(result.cost) + " €", "Por persona (" + people + "): " + euro(result.cost / people) + " €"].join("\n");
+    window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
     setShareOpen(false);
   };
+  const reset = () => { setData(empty); setInsights([]); };
 
-  const reset = () => { setData(initialData); setInsights([]); };
-  const fields = [
-    { key: 'distance' as const, label: 'Distancia', unit: 'km', icon: '↗', action: '¿No sabes los km?', type: 'distance' as HelperType, hint: 'Calcula la ruta entre dos lugares.' },
-    { key: 'consumption' as const, label: 'Consumo del vehículo', unit: 'L/100 km', icon: 'ϟ', action: '¿Cuánto consume?', type: 'consumption' as HelperType, hint: 'Estimación orientativa según el coche.' },
-    { key: 'price' as const, label: 'Precio del combustible', unit: '€/L', icon: '€', action: 'Buscar precio', type: 'price' as HelperType, hint: 'Precio medio publicado en tu localidad.' },
-  ];
-
-  return <div className={dark ? 'dark' : ''}>
-    <div className="min-h-screen bg-[#f7f8f5] text-slate-900 transition-colors dark:bg-[#101512] dark:text-slate-100">
-      <header className="border-b border-slate-200/80 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
+  return <div className={dark ? "dark" : ""}>
+    <div className="min-h-screen bg-[#f2eee5] text-[#202b2b] transition-colors dark:bg-[#121c1d] dark:text-[#f3eee4]">
+      <header className="border-b border-[#d9d2c4] bg-[#f8f5ee] dark:border-slate-700 dark:bg-[#172324]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <a href="#inicio" className="flex items-center gap-3 no-underline text-inherit"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-emerald-500 text-white text-xl font-black">G</span><span className="text-lg font-extrabold tracking-tight">GasTrip</span></a>
-          <div className="flex items-center gap-2"><button aria-label="Cambiar tema" onClick={() => setDark(!dark)} className="rounded-full px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">{dark ? '☀️' : '🌙'}</button><button onClick={reset} className="rounded-full px-3 py-2 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">Limpiar</button></div>
+          <a href="#inicio" className="flex items-center gap-3 text-inherit no-underline"><span className="grid h-10 w-10 rotate-[-6deg] place-items-center rounded-xl bg-[#db603d] font-serif text-xl font-black text-white">G</span><span className="font-serif text-xl font-bold tracking-tight">gastrip</span><span className="hidden border-l border-[#d9d2c4] pl-3 text-xs uppercase tracking-[.18em] text-[#737b70] sm:inline">cuaderno de ruta</span></a>
+          <div className="flex gap-2"><button aria-label="Cambiar tema" onClick={() => setDark(!dark)} className="rounded-full px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10">{dark ? "☀️" : "◐"}</button><button onClick={reset} className="rounded-full px-3 py-2 text-sm font-bold text-[#737b70] hover:bg-black/5 dark:hover:bg-white/10">Empezar de nuevo</button></div>
         </div>
       </header>
-      <main id="inicio" className="mx-auto max-w-6xl px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
-        <section className="mb-10 max-w-4xl sm:mb-14">
-          <p className="mb-3 text-xs font-extrabold uppercase tracking-[.22em] text-emerald-700 dark:text-emerald-400">Tu viaje, claro desde el principio</p>
-          <h1 className="max-w-3xl text-4xl font-black leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl">Calcula rápidamente cuánto gastarás en gasolina</h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 dark:text-slate-300 sm:text-lg">Indica la distancia, el consumo y el precio del litro. GasTrip hace las cuentas al instante y te ayuda a completar los datos que te falten.</p>
+      <main id="inicio" className="mx-auto max-w-6xl px-5 pb-20 pt-9 sm:px-8 sm:pt-14">
+        <section className="mb-9 grid items-end gap-8 md:grid-cols-[1.3fr_.7fr] md:mb-12">
+          <div><p className="mb-4 text-xs font-black uppercase tracking-[.24em] text-[#b9492d]">Una cuenta rápida antes de arrancar</p><h1 className="max-w-3xl font-serif text-5xl font-bold leading-[.98] tracking-[-.04em] sm:text-7xl">¿Cuánto cuesta<br/><span className="text-[#db603d]">llegar hasta allí?</span></h1><p className="mt-5 max-w-xl text-base leading-7 text-[#626c65] dark:text-[#bac4bb]">Pon los datos que ya tienes. Los que falten, los buscamos contigo.</p></div>
+          <div className="relative hidden min-h-[190px] overflow-hidden rounded-[1.6rem] bg-[#203b3d] p-6 text-[#f4ebd8] md:block"><div className="absolute -right-7 -top-14 h-48 w-48 rounded-full border border-[#f4ebd8]/20"/><div className="absolute -right-1 -top-8 h-36 w-36 rounded-full border border-[#f4ebd8]/20"/><p className="text-[10px] font-bold uppercase tracking-[.24em] text-[#e2a982]">NOTA DE VIAJE · 01</p><div className="mt-9 flex items-center gap-3"><span className="h-3 w-3 rounded-full bg-[#e77a52] ring-4 ring-[#e77a52]/20"/><span className="h-px flex-1 border-t border-dashed border-[#f4ebd8]/50"/><span className="text-2xl">✦</span></div><div className="mt-3 flex justify-between text-xs uppercase tracking-widest text-[#d9d5c6]"><span>Tu origen</span><span>Tu destino</span></div><p className="mt-5 font-serif text-2xl">El plan empieza con una cuenta.</p></div>
         </section>
         <div className="grid gap-6 lg:grid-cols-[1.02fr_.98fr]">
-          <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-            <div className="mb-7"><p className="text-xs font-bold uppercase tracking-[.18em] text-slate-400">01 / Datos del trayecto</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight">¿Qué viaje vas a hacer?</h2></div>
-            <div className="space-y-6">{fields.map(field => <div key={field.key}>
-              <div className="mb-2 flex items-center justify-between gap-3"><label htmlFor={field.key} className="font-bold">{field.icon} {field.label}</label><button onClick={() => { setError(''); setHelper(field.type); }} className="text-right text-xs font-bold text-emerald-700 underline decoration-emerald-300 underline-offset-4 hover:text-emerald-900 dark:text-emerald-400">{field.action}</button></div>
-              <div className="relative"><input id={field.key} type="number" min="0" step={field.key === 'distance' ? '1' : '0.01'} inputMode="decimal" value={data[field.key] || ''} onChange={e => setData(current => ({ ...current, [field.key]: Math.max(0, Number(e.target.value) || 0) }))} placeholder="0" className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 pr-28 text-xl font-bold outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 dark:border-slate-700 dark:bg-slate-800"/><span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">{field.unit}</span></div>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">{field.hint}</p>
-            </div>)}</div>
-            <div className="mt-8 rounded-2xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100"><strong>Se calcula solo:</strong> coste total, litros necesarios y precio por kilómetro.</div>
-            <button disabled={!result.cost} onClick={() => setShareOpen(true)} className="mt-5 w-full rounded-2xl bg-slate-900 px-5 py-4 font-extrabold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400">Compartir gastos del viaje</button>
+          <section className="rounded-[1.6rem] border border-[#d9d2c4] bg-[#fbf9f4] p-5 shadow-[0_12px_35px_-30px_#273b37] dark:border-slate-700 dark:bg-[#192728] sm:p-8">
+            <div className="mb-7 flex items-end justify-between"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#8b9185]">01 — El trayecto</p><h2 className="mt-2 font-serif text-3xl font-bold">Prepara los números</h2></div><span className="font-serif text-4xl text-[#d9d2c4] dark:text-slate-600">✳</span></div>
+            <div className="space-y-5">{fields.map(field => <div key={field.key}><div className="mb-2 flex items-center justify-between gap-3"><label htmlFor={field.key} className="font-bold">{field.symbol} {field.label}</label><button onClick={() => { setError(""); setHelper(field.type); }} className="text-right text-xs font-extrabold text-[#b9492d] underline decoration-[#e7b5a3] underline-offset-4 hover:text-[#82351f]">{field.action} ↗</button></div><div className="relative"><input id={field.key} type="number" min="0" step={field.key === "distance" ? "1" : "0.01"} inputMode="decimal" value={data[field.key] || ""} onChange={e => setData(d => ({ ...d, [field.key]: Math.max(0, Number(e.target.value) || 0) }))} placeholder="0" className="w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-4 pr-28 text-xl font-bold outline-none focus:border-[#db603d] focus:ring-4 focus:ring-[#db603d]/10 dark:border-slate-600 dark:bg-[#223334]"/><span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#858b7f]">{field.unit}</span></div><p className="mt-1.5 text-xs text-[#737b70] dark:text-[#aeb9af]">{field.hint}</p></div>)}</div>
+            <div className="mt-7 border-l-[3px] border-[#db603d] bg-[#f3e7d8] px-4 py-3 text-sm leading-6 text-[#4c5148] dark:bg-[#332d27] dark:text-[#f0dfc7]"><strong>La cuenta sale sola:</strong> coste total, litros y precio por kilómetro.</div>
+            <button disabled={!result.cost} onClick={() => setShareOpen(true)} className="mt-5 w-full rounded-xl bg-[#203b3d] px-5 py-4 text-left font-bold text-[#fbf6ea] transition hover:bg-[#2b5052] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#db603d] dark:text-white">¿Viajas con más gente? <span className="float-right">Reparte el gasto ↗</span></button>
           </section>
           <section className="space-y-5">
-            <div className="overflow-hidden rounded-[2rem] bg-emerald-600 p-6 text-white shadow-xl shadow-emerald-900/10 sm:p-9"><p className="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-100">02 / Presupuesto estimado</p><h2 className="mt-6 text-sm font-bold text-emerald-50">Coste total del viaje</h2><p className="mt-1 flex items-start gap-2"><span className="text-6xl font-black tracking-tight sm:text-7xl">{money(result.cost)}</span><span className="mt-2 text-2xl font-bold">€</span></p><div className="mt-6 h-px bg-white/25"/><p className="mt-4 text-sm text-emerald-50">{data.distance ? money(result.cost / data.distance * 100) + ' € por cada 100 km' : 'Completa los datos para calcular el coste.'}</p></div>
-            <div className="grid grid-cols-2 gap-4"><div className="rounded-[1.5rem] border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Combustible</p><p className="mt-2 text-3xl font-black">{result.liters.toFixed(1)} <span className="text-base font-bold text-slate-400">L</span></p></div><div className="rounded-[1.5rem] border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Coste por km</p><p className="mt-2 text-3xl font-black">{result.perKm.toFixed(2)} <span className="text-base font-bold text-slate-400">€</span></p></div></div>
-            <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Consejos para ahorrar</p><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Ideas prácticas según los datos de tu viaje.</p></div><button disabled={insightBusy || !result.cost} onClick={getInsights} className="rounded-full bg-emerald-50 px-4 py-2 text-sm font-extrabold text-emerald-800 disabled:opacity-40 dark:bg-emerald-950 dark:text-emerald-300">{insightBusy ? 'Preparando…' : 'Ver consejos ✨'}</button></div>
-              {insights.length > 0 && <div className="mt-4 space-y-3">{insights.map((item, index) => <div key={index} className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800"><p className="font-bold">{item.title}</p><p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">{item.tip}</p></div>)}</div>}
-              <p className="mt-4 text-[11px] leading-5 text-slate-400">Los precios oficiales pueden variar entre estaciones. El consumo estimado es orientativo.</p>
-            </div>
+            <div className="overflow-hidden rounded-[1.6rem] bg-[#db603d] p-6 text-white shadow-[0_18px_40px_-24px_#a7462b] sm:p-9"><p className="text-[10px] font-black uppercase tracking-[.22em] text-[#ffe4d5]">02 — La cuenta del viaje</p><h2 className="mt-7 font-serif text-lg font-bold text-[#fff1e5]">Te costará aproximadamente</h2><p className="mt-1 flex items-start gap-2"><span className="font-serif text-6xl font-bold tracking-tight sm:text-7xl">{euro(result.cost)}</span><span className="mt-3 text-2xl font-bold">€</span></p><div className="mt-6 h-px bg-white/30"/><p className="mt-4 text-sm text-[#fff0e3]">{data.distance ? euro(result.cost / data.distance * 100) + " € por cada 100 km" : "Completa los datos para ver el presupuesto."}</p></div>
+            <div className="grid grid-cols-2 gap-4"><div className="rounded-[1.3rem] border border-[#d9d2c4] bg-[#fbf9f4] p-5 dark:border-slate-700 dark:bg-[#192728]"><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#737b70]">Combustible</p><p className="mt-2 font-serif text-3xl font-bold">{result.liters.toFixed(1)} <span className="font-sans text-base text-[#858b7f]">L</span></p></div><div className="rounded-[1.3rem] border border-[#d9d2c4] bg-[#fbf9f4] p-5 dark:border-slate-700 dark:bg-[#192728]"><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#737b70]">Por kilómetro</p><p className="mt-2 font-serif text-3xl font-bold">{result.perKm.toFixed(2)} <span className="font-sans text-base text-[#858b7f]">€</span></p></div></div>
+            <div className="rounded-[1.3rem] border border-[#d9d2c4] bg-[#fbf9f4] p-5 dark:border-slate-700 dark:bg-[#192728]"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#737b70]">Un par de ideas</p><p className="mt-1 text-sm text-[#626c65] dark:text-[#bac4bb]">Consejos para gastar un poco menos.</p></div><button disabled={insightBusy || !result.cost} onClick={async () => { setInsightBusy(true); try { setInsights(await getFuelInsights(data)); } finally { setInsightBusy(false); } }} className="rounded-full bg-[#f3e7d8] px-4 py-2 text-sm font-extrabold text-[#82351f] disabled:opacity-40 dark:bg-[#332d27] dark:text-[#ffc7ab]">{insightBusy ? "Pensando…" : "Ver consejos ✳"}</button></div>{insights.length > 0 && <div className="mt-4 space-y-3">{insights.map((item, i) => <div key={i} className="rounded-xl bg-[#f4f0e7] p-4 dark:bg-[#223334]"><p className="font-bold">{item.title}</p><p className="mt-1 text-sm leading-6 text-[#626c65] dark:text-[#bac4bb]">{item.tip}</p></div>)}</div>}<p className="mt-4 text-[11px] leading-5 text-[#858b7f]">El precio puede variar entre estaciones. El consumo es orientativo.</p></div>
           </section>
         </div>
       </main>
-      <footer className="border-t border-slate-200 px-5 py-6 text-center text-xs text-slate-500 dark:border-slate-800">GasTrip · Calcula el viaje antes de salir</footer>
-
-      {helper && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/60 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setHelper(null); }}>
-        <div className="w-full max-w-lg rounded-[2rem] bg-white p-6 shadow-2xl dark:bg-slate-900 sm:p-8">
-          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Ayuda GasTrip</p><h2 className="mt-2 text-2xl font-black">{helper === 'distance' ? 'Calcula la distancia' : helper === 'consumption' ? 'Estima el consumo' : 'Busca el precio del combustible'}</h2></div><button aria-label="Cerrar" onClick={() => setHelper(null)} className="rounded-full p-2 text-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">×</button></div>
-          <div className="mt-6 space-y-4">
-            {helper === 'distance' && <><label className="block text-sm font-bold">Origen<input autoFocus value={route.origin} onChange={e => setRoute({ ...route, origin: e.target.value })} placeholder="Ej.: Madrid, España" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"/></label><label className="block text-sm font-bold">Destino<input value={route.destination} onChange={e => setRoute({ ...route, destination: e.target.value })} placeholder="Ej.: Valencia, España" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"/></label><div className="grid grid-cols-2 gap-2">{[['one-way', 'Solo ida'], ['round-trip', 'Ida y vuelta']].map(([value, label]) => <button key={value} onClick={() => setRoute({ ...route, type: value })} className={'rounded-xl px-4 py-3 text-sm font-bold ' + (route.type === value ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{label}</button>)}</div><p className="text-xs text-slate-500">Distancia aproximada por carretera. Revisa la ruta antes de viajar.</p></>}
-            {helper === 'consumption' && <><label className="block text-sm font-bold">Marca y modelo<input autoFocus value={vehicle.carModel} onChange={e => setVehicle({ ...vehicle, carModel: e.target.value })} placeholder="Ej.: Seat Ibiza diésel" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"/></label><label className="block text-sm font-bold">Tipo de recorrido<select value={vehicle.routeType} onChange={e => setVehicle({ ...vehicle, routeType: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none dark:border-slate-700 dark:bg-slate-800"><option value="urbano">Ciudad</option><option value="mixto">Mixto</option><option value="carretera">Carretera</option></select></label><p className="text-xs text-slate-500">La IA ofrece una estimación si está disponible; si no, usamos una aproximación por tipo de vehículo.</p></>}
-            {helper === 'price' && <><label className="block text-sm font-bold">Localidad en España<input autoFocus value={fuel.city} onChange={e => setFuel({ ...fuel, city: e.target.value })} placeholder="Ej.: Sevilla" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"/></label><label className="block text-sm font-bold">Combustible<select value={fuel.fuelType} onChange={e => setFuel({ ...fuel, fuelType: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none dark:border-slate-700 dark:bg-slate-800"><option value="gasolina">Gasolina 95</option><option value="diésel">Diésel</option></select></label><p className="text-xs leading-5 text-slate-500">Precio medio de las estaciones que han comunicado el dato. Fuente: Geoportal de Gasolineras del Ministerio.</p></>}
-            {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{error}</p>}
-            <button disabled={busy} onClick={runHelper} className="w-full rounded-xl bg-emerald-600 px-4 py-4 font-extrabold text-white transition hover:bg-emerald-500 disabled:opacity-50">{busy ? 'Buscando…' : helper === 'distance' ? 'Calcular ruta' : helper === 'consumption' ? 'Estimar consumo' : 'Buscar precio'}</button>
-          </div>
-        </div>
-      </div>}
-
-      {shareOpen && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/60 p-4"><div className="w-full max-w-sm rounded-[2rem] bg-white p-7 text-center shadow-2xl dark:bg-slate-900"><button aria-label="Cerrar" onClick={() => setShareOpen(false)} className="float-right text-xl text-slate-400">×</button><p className="text-xs font-extrabold uppercase tracking-widest text-emerald-700">Repartir el coste</p><h2 className="mt-2 text-2xl font-black">¿Cuántas personas?</h2><div className="my-5 flex items-center justify-center gap-5"><button onClick={() => setPeople(Math.max(1, people - 1))} className="h-11 w-11 rounded-full bg-slate-100 text-xl font-bold dark:bg-slate-800">−</button><span className="text-3xl font-black">{people}</span><button onClick={() => setPeople(people + 1)} className="h-11 w-11 rounded-full bg-slate-100 text-xl font-bold dark:bg-slate-800">+</button></div><p className="text-sm text-slate-500">Cada persona paga</p><p className="mb-5 text-4xl font-black text-emerald-700 dark:text-emerald-400">{money(result.cost / people)} €</p><button onClick={share} className="w-full rounded-xl bg-slate-900 px-4 py-4 font-extrabold text-white dark:bg-emerald-500 dark:text-slate-950">Compartir resumen</button></div></div>}
+      <footer className="border-t border-[#d9d2c4] px-5 py-6 text-center font-serif text-sm text-[#737b70] dark:border-slate-700">gastrip · Buen viaje, buenas cuentas.</footer>
+      {helper && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] grid place-items-center bg-[#132022]/70 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setHelper(null); }}><div className="w-full max-w-lg rounded-[1.6rem] border border-[#d9d2c4] bg-[#fbf9f4] p-6 shadow-2xl dark:border-slate-700 dark:bg-[#192728] sm:p-8"><div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#b9492d]">Parada técnica</p><h2 className="mt-2 font-serif text-2xl font-bold">{helper === "distance" ? "Calcula la ruta" : helper === "consumption" ? "Estima el consumo" : "Busca el precio"}</h2></div><button aria-label="Cerrar" onClick={() => setHelper(null)} className="rounded-full px-3 py-1 text-xl text-[#737b70] hover:bg-black/5 dark:hover:bg-white/10">×</button></div><div className="mt-6 space-y-4">
+        {helper === "distance" && <><label className="block text-sm font-bold">Origen<input autoFocus value={route.origin} onChange={e => setRoute({ ...route, origin: e.target.value })} placeholder="Ej.: Madrid, España" className="mt-1.5 w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-3 outline-none focus:border-[#db603d] dark:border-slate-600 dark:bg-[#223334]"/></label><label className="block text-sm font-bold">Destino<input value={route.destination} onChange={e => setRoute({ ...route, destination: e.target.value })} placeholder="Ej.: Valencia, España" className="mt-1.5 w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-3 outline-none focus:border-[#db603d] dark:border-slate-600 dark:bg-[#223334]"/></label><div className="grid grid-cols-2 gap-2">{[["one-way", "Solo ida"], ["round-trip", "Ida y vuelta"]].map(([value, label]) => <button key={value} onClick={() => setRoute({ ...route, type: value })} className={"rounded-xl px-4 py-3 text-sm font-bold " + (route.type === value ? "bg-[#203b3d] text-white dark:bg-[#db603d]" : "bg-[#eee9df] text-[#626c65] dark:bg-[#223334]")}>{label}</button>)}</div><p className="text-xs text-[#737b70]">Distancia aproximada por carretera.</p></>}
+        {helper === "consumption" && <><label className="block text-sm font-bold">Marca y modelo<input autoFocus value={vehicle.carModel} onChange={e => setVehicle({ ...vehicle, carModel: e.target.value })} placeholder="Ej.: Porsche Cayenne" className="mt-1.5 w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-3 outline-none focus:border-[#db603d] dark:border-slate-600 dark:bg-[#223334]"/></label><label className="block text-sm font-bold">Tipo de recorrido<select value={vehicle.routeType} onChange={e => setVehicle({ ...vehicle, routeType: e.target.value })} className="mt-1.5 w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-3 outline-none dark:border-slate-600 dark:bg-[#223334]"><option value="urbano">Ciudad</option><option value="mixto">Mixto</option><option value="carretera">Carretera</option></select></label><p className="text-xs text-[#737b70]">Estimación orientativa; puede variar según la versión del coche.</p></>}
+        {helper === "price" && <><label className="block text-sm font-bold">Localidad en España<input autoFocus value={fuel.city} onChange={e => setFuel({ ...fuel, city: e.target.value })} placeholder="Ej.: Sevilla" className="mt-1.5 w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-3 outline-none focus:border-[#db603d] dark:border-slate-600 dark:bg-[#223334]"/></label><label className="block text-sm font-bold">Combustible<select value={fuel.fuelType} onChange={e => setFuel({ ...fuel, fuelType: e.target.value })} className="mt-1.5 w-full rounded-xl border border-[#d9d2c4] bg-[#f4f0e7] px-4 py-3 outline-none dark:border-slate-600 dark:bg-[#223334]"><option value="gasolina">Gasolina 95</option><option value="diésel">Diésel</option></select></label><p className="text-xs leading-5 text-[#737b70]">Precio medio comunicado por las estaciones. Fuente: Geoportal de Gasolineras del Ministerio.</p></>}
+        {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>}<button disabled={busy} onClick={runHelper} className="w-full rounded-xl bg-[#203b3d] px-4 py-4 font-extrabold text-white transition hover:bg-[#2b5052] disabled:opacity-50 dark:bg-[#db603d]">{busy ? "Buscando…" : helper === "distance" ? "Calcular ruta" : helper === "consumption" ? "Estimar consumo" : "Buscar precio"}</button>
+      </div></div></div>}
+      {shareOpen && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] grid place-items-center bg-[#132022]/70 p-4"><div className="w-full max-w-sm rounded-[1.6rem] border border-[#d9d2c4] bg-[#fbf9f4] p-7 text-center shadow-2xl dark:border-slate-700 dark:bg-[#192728]"><button aria-label="Cerrar" onClick={() => setShareOpen(false)} className="float-right text-xl text-[#737b70]">×</button><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#b9492d]">La cuenta entre todos</p><h2 className="mt-2 font-serif text-3xl font-bold">¿Viajas con más gente?</h2><p className="mt-2 text-sm text-[#626c65] dark:text-[#bac4bb]">Divide el gasto del viaje entre quienes vais.</p><div className="my-5 flex items-center justify-center gap-5"><button aria-label="Una persona menos" onClick={() => setPeople(Math.max(1, people - 1))} className="h-11 w-11 rounded-full bg-[#eee9df] text-xl font-bold dark:bg-[#223334]">−</button><span className="min-w-24"><span className="block font-serif text-4xl font-bold">{people}</span><span className="text-xs text-[#737b70]">{people === 1 ? "persona" : "personas"}</span></span><button aria-label="Una persona más" onClick={() => setPeople(people + 1)} className="h-11 w-11 rounded-full bg-[#eee9df] text-xl font-bold dark:bg-[#223334]">+</button></div><p className="text-sm text-[#737b70]">A cada uno le toca</p><p className="mb-5 mt-1 font-serif text-5xl font-bold text-[#b9492d]">{euro(result.cost / people)} €</p><button onClick={sendWhatsApp} className="w-full rounded-xl bg-[#247a53] px-4 py-4 font-extrabold text-white transition hover:bg-[#1d6544]">Enviar resumen por WhatsApp ↗</button><p className="mt-3 text-xs text-[#858b7f]">Se abrirá WhatsApp con el mensaje preparado.</p></div></div>}
     </div>
   </div>;
 };
