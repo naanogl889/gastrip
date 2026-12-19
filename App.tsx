@@ -37,7 +37,7 @@ const App: React.FC = () => {
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar la consulta."); } finally { setBusy(false); }
   };
   const sendWhatsApp = () => {
-    const message = ["🚗 Plan de viaje · GasTrip", "", "Distancia: " + data.distance + " km", "Consumo: " + data.consumption + " L/100 km", "Precio: " + euro(data.price) + " €/L", "Total estimado: " + euro(result.cost) + " €", "Por persona (" + people + "): " + euro(result.cost / people) + " €"].join("\n");
+    const message = ["Plan de viaje · GasTrip", "", "Distancia: " + data.distance + " km", "Consumo: " + data.consumption + " L/100 km", "Precio: " + euro(data.price) + " €/L", "Total estimado: " + euro(result.cost) + " €", "Por persona (" + people + "): " + euro(result.cost / people) + " €"].join("\n");
     window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
     setShareOpen(false);
   };
