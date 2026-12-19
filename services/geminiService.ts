@@ -39,7 +39,7 @@ async function getPrice(city: string, fuelType: string) {
   const query = city.trim();
   if (query) {
     const search = await getJson(base + "/search?q=" + encodeURIComponent(query));
-    const places = search?.data ?? [];
+    const places = search?.data?.results ?? [];
     const normalizedQuery = normalize(query);
     const match = places.find((place: any) => normalize(String(place.name ?? "")) === normalizedQuery && ["municipality", "province"].includes(place.level))
       ?? places.find((place: any) => ["municipality", "province"].includes(place.level));
