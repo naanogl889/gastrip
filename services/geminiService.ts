@@ -57,7 +57,7 @@ async function getPrice(city: string, fuelType: string) {
 
 function estimateConsumption(model: string, route: string) {
   const value = model.toLowerCase();
-  let consumption = /h[ií]brid|phev/.test(value) ? 4.8 : /di[eé]sel|tdi|hdi|dci/.test(value) ? 6.2 : /suv|4x4/.test(value) ? 8.2 : /deportivo|sport|amg| rs /.test(value) ? 10.5 : 6.8;
+  let consumption = /h[ií]brid|phev/.test(value) ? 4.8 : /di[eé]sel|tdi|hdi|dci/.test(value) ? 6.2 : /suv|4x4|cayenne/.test(value) ? 8.2 : /deportivo|sport|amg| rs /.test(value) ? 10.5 : 6.8;
   if (route === "urbano") consumption *= 1.18;
   if (route === "carretera") consumption *= 0.88;
   return Math.round(consumption * 10) / 10;
