@@ -28,7 +28,7 @@ async function getDistance(origin: string, destination: string) {
   const route = await getJson(url);
   const meters = route?.routes?.[0]?.distance;
   if (!Number.isFinite(meters)) throw new Error("No se encontró una ruta por carretera.");
-  return Math.round(meters / 100) / 10;
+  const secs = route?.routes?.[0]?.duration; try{localStorage.setItem('gastrip_route_meta',JSON.stringify({origin,destination,km:Math.round(meters/100)/10,minutes:Number.isFinite(secs)?Math.round(secs/60):null}))}catch{} return Math.round(meters / 100) / 10;
 }
 
 async function getPrice(city: string, fuelType: string) {
