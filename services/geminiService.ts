@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { AiInsight, TripData, HelperType } from "../types";
+import { CARS } from "./cars";
 
 const apiKey = import.meta.env.VITE_GEMINIAPIKEY as string | undefined;
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
@@ -56,6 +57,9 @@ async function getPrice(city: string, fuelType: string) {
 }
 
 function estimateConsumption(model: string, route: string) {
+  const q = model.toLowerCase().trim();
+  const car = CARS.find(c => c.name.toLowerCase() === q) ?? CARS.find(c => q.length > 3 && c.name.toLowerCase().includes(q));
+  if (car) return route === "urbano" ? car.ciudad : route === "carretera" ? car.carretera : car.mixto;
   const value = model.toLowerCase();
   let consumption = /h[ií]brid|phev/.test(value) ? 4.8 : /di[eé]sel|tdi|hdi|dci/.test(value) ? 6.2 : /suv|4x4|cayenne/.test(value) ? 8.2 : /deportivo|sport|amg| rs /.test(value) ? 10.5 : 6.8;
   if (route === "urbano") consumption *= 1.18;
